@@ -6,9 +6,55 @@ const io = require('socket.io-client');
 const fs = require('fs');
 const path = require('path');
 
+// Function to read port configuration with retry logic
+function getServerPort() {
+    const configPath = path.join(__dirname, '../../port_config.json');
+    const maxRetries = 30;
+    const retryDelay = 500; // milliseconds
+    
+    for (let attempt = 0; attempt < maxRetries; attempt++) {
+        try {
+            if (fs.existsSync(configPath)) {
+                const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+                if (config.flask_port) {
+                    return config.flask_port;
+                }
+            }
+        } catch (error) {
+            // If it's not the last attempt, continue trying
+            if (attempt < maxRetries - 1) {
+                // Wait a bit before retrying
+                const start = Date.now();
+                while (Date.now() - start < retryDelay) {
+                    // Busy wait (simple approach for preload script)
+                }
+                continue;
+            }
+            console.error('Error reading port config:', error);
+        }
+        
+        // If config file doesn't exist yet, wait and retry
+        if (attempt < maxRetries - 1) {
+            const start = Date.now();
+            while (Date.now() - start < retryDelay) {
+                // Busy wait
+            }
+        }
+    }
+    
+    // Fallback to default port if config file doesn't exist or is invalid
+    console.warn('Could not read port config, using default port 5173');
+    return 5173;
+}
 
 // Create a new socket connection with the dynamic port
-const socket = io.connect(`http://127.0.0.1:5173`);
+const serverPort = getServerPort();
+console.log(`Connecting to Flask server on port ${serverPort}`);
+const socket = io.connect(`http://127.0.0.1:${serverPort}`, {
+    reconnection: true,
+    reconnectionDelay: 1000,
+    reconnectionAttempts: 10
+});
 
 contextBridge.exposeInMainWorld('ipcRenderer', ipcRenderer);
 

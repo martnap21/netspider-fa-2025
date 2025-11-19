@@ -9,6 +9,7 @@ gevent.monkey.patch_all()
 import os
 import json
 import threading
+import socket
 from datetime import datetime
 
 #third-party imports
@@ -616,8 +617,54 @@ def translator(language):
 
 
 
+def find_available_port(start_port=5173, max_attempts=100):
+    """Find an available port starting from start_port."""
+    for port in range(start_port, start_port + max_attempts):
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                s.bind(('127.0.0.1', port))
+                return port
+        except OSError:
+            continue
+    raise RuntimeError(f"Could not find an available port in range {start_port}-{start_port + max_attempts}")
+
+
+def save_port_config(flask_port, postgres_port=None):
+    """Save port configuration to a JSON file."""
+    config = {
+        "flask_port": flask_port,
+        "postgres_port": postgres_port
+    }
+    config_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "port_config.json")
+    with open(config_path, 'w') as f:
+        json.dump(config, f, indent=2)
+    print(f"Port configuration saved: Flask={flask_port}, PostgreSQL={postgres_port}")
+
+
 if __name__ == "__main__":
     print("active threads: ", list_threads())
+    
+    # Read PostgreSQL port from config file if it exists (created by start script)
+    postgres_port = None
+    config_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "port_config.json")
+    if os.path.exists(config_path):
+        try:
+            with open(config_path, 'r') as f:
+                config = json.load(f)
+                postgres_port = config.get('postgres_port')
+        except (json.JSONDecodeError, KeyError):
+            pass
+    
+    # Fallback to environment variable or default
+    if postgres_port is None:
+        postgres_port = os.environ.get('POSTGRES_PORT', '5432')
+    
+    # Find an available port for Flask server
+    flask_port = find_available_port(start_port=5173)
+    print(f"Starting Flask server on port {flask_port}")
+    
+    # Save port configuration for client to read (update existing config if present)
+    save_port_config(flask_port, postgres_port)
 
-    socketio.run(app, host='127.0.0.1', port=5173, allow_unsafe_werkzeug=True)
+    socketio.run(app, host='127.0.0.1', port=flask_port, allow_unsafe_werkzeug=True)
     

@@ -3,8 +3,11 @@
 __all__ = ["Connection", "Cursor", "connect"]
 
 import contextlib
+import json
+import os
 from contextlib import suppress
 from importlib import resources
+from pathlib import Path
 from typing import LiteralString, NamedTuple, TypeAlias, cast
 
 import psycopg
@@ -17,6 +20,32 @@ Connection: TypeAlias = psycopg.Connection[NamedTuple]
 Cursor: TypeAlias = psycopg.Cursor[NamedTuple]
 
 _DATABASE_NAME = "netspider"
+
+
+def _get_postgres_port() -> int:
+    """Get PostgreSQL port from config file or environment variable."""
+    # Try environment variable first
+    env_port = os.environ.get('POSTGRES_PORT')
+    if env_port:
+        try:
+            return int(env_port)
+        except ValueError:
+            pass
+    
+    # Try reading from port_config.json
+    try:
+        # Look for port_config.json in project root (two levels up from Backend/)
+        config_path = Path(__file__).parent.parent.parent / "port_config.json"
+        if config_path.exists():
+            with open(config_path, 'r') as f:
+                config = json.load(f)
+                if 'postgres_port' in config:
+                    return int(config['postgres_port'])
+    except (FileNotFoundError, json.JSONDecodeError, KeyError, ValueError):
+        pass
+    
+    # Default to 5432
+    return 5432
 
 # WARNING: To save users from frequently entering passwords, we use a hardcoded
 # password. NetSpider is intended to run *locally*, so we don't really need
@@ -57,11 +86,12 @@ def _open_connection(
     The caller can override the database name, user, and password, but
     the remaining connection parameters are hardcoded.
     """
+    postgres_port = _get_postgres_port()
     return Connection.connect(
         autocommit=True,
         row_factory=namedtuple_row,
         host="localhost",
-        port=5432,
+        port=postgres_port,
         dbname=dbname,
         user=user,
         password=password,

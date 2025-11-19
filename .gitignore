@@ -9,6 +9,9 @@
 /client/open_ports.txt
 /server/open_ports.txt
 
+# Dynamic port configuration (generated at runtime)
+port_config.json
+
 # Cached bytecode and DLLs
 __pycache__/
 *.py[cd]
